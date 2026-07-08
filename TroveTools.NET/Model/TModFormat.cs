@@ -32,6 +32,76 @@ namespace TroveTools.NET.Model
             }
         }
 
+        /// <summary>
+        /// Extracts just the mod's own preview image (the file named by its previewPath property) into the given
+        /// folder, returning the extracted path, or null when the mod carries no usable preview image.
+        /// </summary>
+        public static string ExtractPreviewImage(string file, string folder)
+        {
+            var properties = new Dictionary<string, string>();
+            var archiveEntries = new List<ArchiveIndexEntry>();
+
+            using (var stream = File.OpenRead(file))
+            using (var reader = new MyBinaryReader(stream))
+            {
+                ulong headerSize = ReadProperties(properties, stream, reader);
+
+                string previewPath;
+                if (!properties.TryGetValue(PreviewPathValue, out previewPath) || string.IsNullOrWhiteSpace(previewPath)) return null;
+
+                // Read archive index entries (remainder of header)
+                while ((ulong)stream.Position < headerSize)
+                {
+                    var entry = new ArchiveIndexEntry();
+                    entry.file = reader.ReadString();
+                    entry.archiveIndex = reader.Read7BitEncodedInt();
+                    entry.byteOffset = reader.Read7BitEncodedInt();
+                    entry.size = reader.Read7BitEncodedInt();
+                    entry.hash = reader.Read7BitEncodedInt();
+
+                    archiveEntries.Add(entry);
+                }
+
+                var preview = archiveEntries.FirstOrDefault(e => NormalizeArchivePath(e.file).Equals(NormalizeArchivePath(previewPath), StringComparison.OrdinalIgnoreCase));
+                if (preview == null)
+                {
+                    log.WarnFormat("Preview image {0} is named by {1} but is not stored inside it", previewPath, Path.GetFileName(file));
+                    return null;
+                }
+
+                if (stream.Position != (long)headerSize) stream.Position = (long)headerSize;
+
+                string extractPath = Path.Combine(SettingsDataProvider.ResolveFolder(folder),
+                    string.Format("{0}{1}", SettingsDataProvider.GetSafeFilename(Path.GetFileNameWithoutExtension(file)), Path.GetExtension(previewPath)));
+
+                // Reuse an already extracted preview unless the mod itself has been updated since
+                var extracted = new FileInfo(extractPath);
+                if (extracted.Exists && extracted.Length > 0 && extracted.LastWriteTimeUtc >= File.GetLastWriteTimeUtc(file)) return extractPath;
+
+                var buffer = new byte[1048576];
+                using (InflaterInputStream decompressionStream = new InflaterInputStream(stream))
+                {
+                    // The data section is one continuous deflate stream, so the only way to reach an entry is to
+                    // read and discard everything ahead of it
+                    int offset = 0, byteRead = 0;
+                    while (offset < preview.byteOffset && byteRead != -1)
+                    {
+                        byteRead = decompressionStream.ReadByte();
+                        offset++;
+                    }
+                    SaveBytes(extractPath, stream, decompressionStream, Convert.ToInt64(headerSize) + Convert.ToInt64(preview.byteOffset), preview.size, buffer);
+                }
+
+                log.InfoFormat("Extracted preview image {0} from {1}", Path.GetFileName(extractPath), Path.GetFileName(file));
+                return File.Exists(extractPath) ? extractPath : null;
+            }
+        }
+
+        private static string NormalizeArchivePath(string path)
+        {
+            return (path ?? string.Empty).Trim().Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
+        }
+
         public static void ExtractTmod(string file, string folder, bool createOverrideFolders, bool createYaml, Action<double> updateProgress)
         {
             var buffer = new byte[1048576];

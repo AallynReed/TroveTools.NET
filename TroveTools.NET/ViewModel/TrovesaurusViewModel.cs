@@ -1,4 +1,4 @@
-﻿using log4net;
+using log4net;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows.Data;
 using System.Windows.Threading;
 using TroveTools.NET.Converter;
+using TroveTools.NET.DataAccess;
 using TroveTools.NET.Framework;
 using TroveTools.NET.Model;
 using TroveTools.NET.Properties;
@@ -20,12 +21,12 @@ namespace TroveTools.NET.ViewModel
         private static readonly ILog log = LogManager.GetLogger(System.Reflection.MethodBase.GetCurrentMethod().DeclaringType);
         private static object _lockNewsItems = new object(), _lockCalendarItems = new object(), _lockOnlineStreams = new object();
 
-        private DelegateCommand<string> _LaunchTrovesaurusCommand, _LaunchTrovesaurusMailCommand, _LaunchServerStatusCommand, _LaunchTrovesaurusLivestreamsCommand,
-            _LaunchTrovesaurusNewCommand, _LaunchTrovesaurusNewsTagCommand, _LaunchTrovesaurusCalendarCommand;
+        private DelegateCommand<string> _LaunchTrovesaurusCommand, _LaunchTrovesaurusLivestreamsCommand, _LaunchTroveNewsCommand,
+            _LaunchNewsItemCommand, _LaunchNewsCategoryCommand, _LaunchTrovesaurusCalendarCommand;
         private DelegateCommand _RefreshDataCommand;
         private CollectionViewSource _NewsView = new CollectionViewSource(), _CalendarView = new CollectionViewSource(), _StreamsView = new CollectionViewSource();
         private DispatcherTimer _StatusTimer = null;
-        private DateTime statusLastUpdated = DateTime.MinValue, lastUpdateCheck = DateTime.MinValue;
+        private DateTime lastUpdateCheck = DateTime.MinValue;
 
         public TrovesaurusViewModel()
         {
@@ -39,20 +40,27 @@ namespace TroveTools.NET.ViewModel
             _NewsView.Source = NewsItems;
             _CalendarView.Source = CalendarItems;
             _StreamsView.Source = OnlineStreams;
+
+            // Shop promotions are filtered out of the news list rather than skipped while loading, so that toggling
+            // them back on is instant instead of refetching the feed
+            _NewsView.View.Filter = item => ShowNewsShopOffers || !((TroveNewsItem)item).IsShopOffer;
         }
 
         public void LoadData(object param = null)
         {
-            // Load Trovesaurus data from API
+            // Load Trove news and Trovesaurus calendar and streams data from their APIs
             try
             {
-                log.Info("Loading Trovesaurus news, calendar, and streams data");
+                log.Info("Loading Trove news, and Trovesaurus calendar and streams data");
                 if (_StatusTimer == null) StartStatusTimer();
                 CheckStatus();
 
-                TrovesaurusApi.RefreshNewsList();
-                NewsItems.Clear();
-                foreach (var item in TrovesaurusApi.NewsList) NewsItems.Add(item);
+                TroveNewsFeed.RefreshNewsList();
+                lock (_lockNewsItems)
+                {
+                    NewsItems.Clear();
+                    foreach (var item in TroveNewsFeed.NewsList) NewsItems.Add(item);
+                }
 
                 TrovesaurusApi.RefreshCalendarList();
                 CalendarItems.Clear();
@@ -65,11 +73,11 @@ namespace TroveTools.NET.ViewModel
                 CalendarView.SortDescriptions.Clear();
                 CalendarView.SortDescriptions.Add(new SortDescription("EndDateTime", ListSortDirection.Ascending));
 
-                log.Info("Trovesaurus news, calendar, and streams data loaded successfully");
+                log.Info("Trove news, and Trovesaurus calendar and streams data loaded successfully");
             }
             catch (Exception ex)
             {
-                log.Error("Error loading Trovesaurus news, calendar or streams", ex);
+                log.Error("Error loading Trove news, or Trovesaurus calendar or streams", ex);
             }
         }
 
@@ -82,34 +90,18 @@ namespace TroveTools.NET.ViewModel
         {
             try
             {
-                if (MainWindowViewModel.Instance.Settings.TrovesaurusCheckMail && string.IsNullOrEmpty(MainWindowViewModel.Instance.Settings.TrovesaurusAccountLinkKey))
-                {
-                    log.Warn("Trovesaurus mail checking requires that a valid account link key is entered");
-                    MainWindowViewModel.Instance.Settings.TrovesaurusCheckMail = false;
-                }
-                TimeSpan checkInterval = new TimeSpan(0, 1, 0);
-                string intervalDisplay = checkInterval.ToUserFriendlyString();
-
-                if (MainWindowViewModel.Instance.Settings.TrovesaurusCheckMail && MainWindowViewModel.Instance.Settings.TrovesaurusServerStatus)
-                    log.InfoFormat("Starting Trovesaurus server status and mail check timer, checking every {0}", intervalDisplay);
-                else if (MainWindowViewModel.Instance.Settings.TrovesaurusCheckMail)
-                    log.InfoFormat("Starting Trovesaurus mail check timer, checking every {0}", intervalDisplay);
-                else if (MainWindowViewModel.Instance.Settings.TrovesaurusServerStatus)
-                    log.InfoFormat("Starting Trovesaurus server status timer, checking every {0}", intervalDisplay);
-                else
-                    log.InfoFormat("Starting application update timer");
-
+                log.InfoFormat("Starting application update timer");
                 if (_StatusTimer == null)
                 {
                     _StatusTimer = new DispatcherTimer();
                     _StatusTimer.Tick += (s, e) => CheckStatus();
                 }
-                _StatusTimer.Interval = checkInterval;
+                _StatusTimer.Interval = new TimeSpan(0, 1, 0);
                 _StatusTimer.Start();
             }
             catch (Exception ex)
             {
-                log.Error("Error starting Trovesaurus server status and mail check timer", ex);
+                log.Error("Error starting application update timer", ex);
             }
         }
 
@@ -122,8 +114,6 @@ namespace TroveTools.NET.ViewModel
         {
             try
             {
-                if (MainWindowViewModel.Instance.Settings.TrovesaurusCheckMail) CheckMail();
-                if (MainWindowViewModel.Instance.Settings.TrovesaurusServerStatus) RefreshServerStatus();
                 CheckForUpdates();
             }
             catch (Exception ex) { log.Error("Trovesaurus check status error", ex); }
@@ -165,60 +155,7 @@ namespace TroveTools.NET.ViewModel
             catch (Exception ex) { log.Error("Error updating application", ex); }
         }
 
-        private void RefreshServerStatus()
-        {
-            try
-            {
-                if (statusLastUpdated < DateTime.Now.AddSeconds(-25))
-                {
-                    var oldStatus = _ServerStatus; // Check private variable for server status here to prevent a recursive issue
-                    var newStatus = TrovesaurusApi.GetServerStatus();
-                    statusLastUpdated = DateTime.Now;
-
-                    if (newStatus != null)
-                    {
-                        ServerStatus = newStatus;
-                        if (oldStatus != null)
-                        {
-                            StringBuilder status = new StringBuilder();
-                            if (newStatus.Live.Online != oldStatus.Live.Online) status.AppendFormat("Live Launcher is now {0}{1}", newStatus.Live.Online ? "online" : "offline", Environment.NewLine);
-                            //if (newStatus.Server.Online != oldStatus.Server.Online) status.AppendFormat("Live Server is now {0}{1}", newStatus.Server.Online ? "online" : "offline", Environment.NewLine);
-                            if (newStatus.PTS.Online != oldStatus.PTS.Online) status.AppendFormat("Public Test Server is now {0}{1}", newStatus.PTS.Online ? "online" : "offline", Environment.NewLine);
-
-                            if (status.Length > 0)
-                            {
-                                Action launchStatus = () => LaunchServerStatusCommand.Execute(null);
-                                MainWindowViewModel.Instance.ViewCommandManager.InvokeLoaded("ShowTrayTip", status.ToString(), launchStatus);
-                            }
-                        }
-                    }
-                }
-            }
-            catch (Exception ex) { log.Error("Error refreshing server status", ex); }
-        }
-
-        private void CheckMail()
-        {
-            try
-            {
-                int oldMailCount = MailCount;
-                int? newMailCount = TrovesaurusApi.GetMailCount();
-                if (newMailCount.HasValue)
-                {
-                    MailCount = newMailCount.Value;
-                    string message = string.Format("{0} new Trovesaurus mail message{1}", MailCount, MailCount == 1 ? "" : "s");
-                    log.InfoFormat("Checked Trovesaurus mail: {0}", message);
-                    if (MailCount > oldMailCount)
-                    {
-                        Action launchMail = () => LaunchTrovesaurusMailCommand.Execute(null);
-                        MainWindowViewModel.Instance.ViewCommandManager.InvokeLoaded("ShowTrayTip", message, launchMail);
-                    }
-                }
-            }
-            catch (Exception ex) { log.Error("Error checking Trovesaurus mail", ex); }
-        }
-
-        public ObservableCollection<TrovesaurusNewsItem> NewsItems { get; } = new ObservableCollection<TrovesaurusNewsItem>();
+        public ObservableCollection<TroveNewsItem> NewsItems { get; } = new ObservableCollection<TroveNewsItem>();
 
         public ObservableCollection<TrovesaurusCalendarItem> CalendarItems { get; } = new ObservableCollection<TrovesaurusCalendarItem>();
 
@@ -239,35 +176,17 @@ namespace TroveTools.NET.ViewModel
             get { return _StreamsView.View; }
         }
 
-        private int _MailCount = 0;
-        public int MailCount
+        /// <summary>
+        /// Whether shop promotions from the official news feed are listed alongside real news.
+        /// </summary>
+        public bool ShowNewsShopOffers
         {
-            get { return _MailCount; }
+            get { return SettingsDataProvider.ShowNewsShopOffers; }
             set
             {
-                _MailCount = value;
-                RaisePropertyChanged("MailCount");
-                RaisePropertyChanged("MailCountDisplay");
-            }
-        }
-
-        public string MailCountDisplay
-        {
-            get { return string.Format("{0} unread message{1}", MailCount, MailCount == 1 ? "" : "s"); }
-        }
-
-        private TroveServerStatus _ServerStatus;
-        public TroveServerStatus ServerStatus
-        {
-            get
-            {
-                if (_ServerStatus == null) RefreshServerStatus();
-                return _ServerStatus;
-            }
-            set
-            {
-                _ServerStatus = value;
-                if (value != null) RaisePropertyChanged("ServerStatus");
+                SettingsDataProvider.ShowNewsShopOffers = value;
+                RaisePropertyChanged("ShowNewsShopOffers");
+                NewsView.Refresh();
             }
         }
 
@@ -289,24 +208,6 @@ namespace TroveTools.NET.ViewModel
             }
         }
 
-        public DelegateCommand<string> LaunchServerStatusCommand
-        {
-            get
-            {
-                if (_LaunchServerStatusCommand == null) _LaunchServerStatusCommand = new DelegateCommand<string>(p => LaunchTrovesaurus(TrovesaurusApi.ServerStatusPage));
-                return _LaunchServerStatusCommand;
-            }
-        }
-
-        public DelegateCommand<string> LaunchTrovesaurusMailCommand
-        {
-            get
-            {
-                if (_LaunchTrovesaurusMailCommand == null) _LaunchTrovesaurusMailCommand = new DelegateCommand<string>(p => LaunchTrovesaurus(TrovesaurusApi.MailboxUrl));
-                return _LaunchTrovesaurusMailCommand;
-            }
-        }
-
         public DelegateCommand<string> LaunchTrovesaurusLivestreamsCommand
         {
             get
@@ -316,21 +217,30 @@ namespace TroveTools.NET.ViewModel
             }
         }
 
-        public DelegateCommand<string> LaunchTrovesaurusNewCommand
+        public DelegateCommand<string> LaunchTroveNewsCommand
         {
             get
             {
-                if (_LaunchTrovesaurusNewCommand == null) _LaunchTrovesaurusNewCommand = new DelegateCommand<string>(p => LaunchTrovesaurus(TrovesaurusApi.NewsPageUrl));
-                return _LaunchTrovesaurusNewCommand;
+                if (_LaunchTroveNewsCommand == null) _LaunchTroveNewsCommand = new DelegateCommand<string>(p => LaunchNewsUrl(TroveNewsFeed.NewsPageUrl));
+                return _LaunchTroveNewsCommand;
             }
         }
 
-        public DelegateCommand<string> LaunchTrovesaurusNewsTagCommand
+        public DelegateCommand<string> LaunchNewsItemCommand
         {
             get
             {
-                if (_LaunchTrovesaurusNewsTagCommand == null) _LaunchTrovesaurusNewsTagCommand = new DelegateCommand<string>(LaunchTrovesaurusNewsTag);
-                return _LaunchTrovesaurusNewsTagCommand;
+                if (_LaunchNewsItemCommand == null) _LaunchNewsItemCommand = new DelegateCommand<string>(LaunchNewsUrl);
+                return _LaunchNewsItemCommand;
+            }
+        }
+
+        public DelegateCommand<string> LaunchNewsCategoryCommand
+        {
+            get
+            {
+                if (_LaunchNewsCategoryCommand == null) _LaunchNewsCategoryCommand = new DelegateCommand<string>(c => LaunchNewsUrl(TroveNewsFeed.GetCategoryUrl(c)));
+                return _LaunchNewsCategoryCommand;
             }
         }
 
@@ -343,10 +253,14 @@ namespace TroveTools.NET.ViewModel
             }
         }
 
-        private void LaunchTrovesaurusNewsTag(string tag)
+        /// <summary>
+        /// Opens a trovegame.com page. Kept separate from <see cref="LaunchTrovesaurus"/> so the Trovesaurus mod
+        /// loader querystring is not tacked onto another site's URLs.
+        /// </summary>
+        private void LaunchNewsUrl(string url)
         {
-            try { TrovesaurusApi.LaunchTrovesaurusNewsTag(tag); }
-            catch (Exception ex) { log.Error("Error launching Trovesaurus news tag page", ex); }
+            try { TroveNewsFeed.LaunchUrl(url); }
+            catch (Exception ex) { log.Error("Error launching Trove news page", ex); }
         }
 
         private void LaunchTrovesaurus(string url = null)

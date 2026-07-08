@@ -20,7 +20,6 @@ namespace TroveTools.NET.Model
         private static readonly ILog log = LogManager.GetLogger(System.Reflection.MethodBase.GetCurrentMethod().DeclaringType);
         public const string TroveAppDataFolder = "Trove";
         public const string DevToolLogFileName = "DevTool.log";
-        public const string TroveExecutableFileName = "Trove.exe";
         private static List<TroveLocation> _locations;
 
         public TroveLocation(string locationName, string locationPath, bool enabled = true, bool primary = false)
@@ -39,7 +38,17 @@ namespace TroveTools.NET.Model
 
         public bool Primary { get; set; } = false;
 
-        #region IDataErrorInfo Members   
+        /// <summary>
+        /// Full path of this location's Trove executable, resolved by inspecting the folder's binaries rather
+        /// than assuming a file name, or null when the folder holds no recognizable Trove executable.
+        /// </summary>
+        [JsonIgnore]
+        public string ExecutablePath
+        {
+            get { return TroveExecutable.Find(LocationPath); }
+        }
+
+        #region IDataErrorInfo Members
         /// <summary>
         /// Gets an error message indicating what is wrong with this object.
         /// </summary>
@@ -69,7 +78,7 @@ namespace TroveTools.NET.Model
                     case "LocationPath":
                         if (LocationPath.IsStringMissing())
                             error = Strings.TroveLocation_Error_LocationPathMissing;
-                        else if (!File.Exists(Path.Combine(LocationPath, TroveExecutableFileName)))
+                        else if (!TroveExecutable.IsValidLocation(LocationPath))
                             error = Strings.TroveLocation_Error_LocationPathInvalid;
                         break;
                 }
@@ -93,6 +102,16 @@ namespace TroveTools.NET.Model
         {
             string devToolLog = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), TroveAppDataFolder, DevToolLogFileName);
 
+            // Resolve the executable before touching the old log so a failed lookup leaves the previous results intact
+            string path = ExecutablePath;
+            if (path == null)
+            {
+                string message = string.Format(Strings.TroveLocation_Error_ExecutableNotFound, LocationPath);
+                log.Error(message);
+                devToolOutput(message + Environment.NewLine);
+                return;
+            }
+
             if (renameOldLog)
             {
                 // Rename DevTool.log to DevTool.{0:yyyy-MM-dd.HH-mm-ss}.log using file last write time
@@ -111,8 +130,7 @@ namespace TroveTools.NET.Model
                 }
             }
 
-            // Run Trove.exe {command line args}
-            string path = Path.Combine(LocationPath, TroveExecutableFileName);
+            // Run the Trove executable with the given {command line args}
             log.InfoFormat("Launching dev tool: {0} {1}", path, commandLineArgs);
             var process = new Process() { StartInfo = new ProcessStartInfo(path, commandLineArgs) };
             process.StartInfo.WorkingDirectory = LocationPath;
@@ -202,7 +220,7 @@ namespace TroveTools.NET.Model
                 log.InfoFormat("Searching {0} potential locations", potentialLocs.Count);
                 foreach (var loc in potentialLocs)
                 {
-                    if (File.Exists(Path.Combine(loc.Key, TroveExecutableFileName)))
+                    if (TroveExecutable.IsValidLocation(loc.Key))
                     {
                         // Add the location if this path does not already exist
                         if (!locations.Any(l => l.LocationPath.ToLower() == loc.Key.ToLower()))

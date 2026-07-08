@@ -108,22 +108,6 @@
         <!-- Tab Item Header Template -->
         <StackPanel Orientation="Horizontal" Margin="3,3,3,3">
             <TextBlock Text="{Binding DisplayName}" Style="{StaticResource OribitronFontTextBlock}" FontSize="14" FontWeight="Bold" />
-            <!-- Add a special Mail Count badge for the Trovesaurus tab only -->
-            <ContentControl Content="{Binding}">
-                <ContentControl.Resources>
-                    <DataTemplate DataType="{x:Type vm:TrovesaurusViewModel}">
-                        <Border Background="Red" CornerRadius="10" Padding="5,2,5,2" Margin="3,0,0,0" Visibility="{Binding MailCount, Converter={c:NullToVisibilityConverter}}">
-                            <TextBlock Foreground="White" FontWeight="Bold" FontSize="14" Text="{Binding MailCount}"/>
-                        </Border>
-                    </DataTemplate>
-                    <!-- Blank templates for all other tabs (if these aren't included the templates to display the content are used instead) -->
-                    <DataTemplate DataType="{x:Type vm:SettingsViewModel}" />
-                    <DataTemplate DataType="{x:Type vm:MyModsViewModel}" />
-                    <DataTemplate DataType="{x:Type vm:GetMoreModsViewModel}" />
-                    <DataTemplate DataType="{x:Type vm:ModderToolsViewModel}" />
-                    <DataTemplate DataType="{x:Type vm:AboutViewModel}" />
-                </ContentControl.Resources>
-            </ContentControl>
         </StackPanel>
     </DataTemplate>
 

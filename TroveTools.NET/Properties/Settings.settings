@@ -11,10 +11,7 @@
     <Setting Name="MyModsJson" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>
-    <Setting Name="TrovesaurusAccountLinkKey" Type="System.String" Scope="User">
-      <Value Profile="(Default)" />
-    </Setting>
-    <Setting Name="UpdateTroveGameStatus" Type="System.Boolean" Scope="User">
+    <Setting Name="ShowNewsShopOffers" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">False</Value>
     </Setting>
     <Setting Name="IsTroveUrlProtocolRegistered" Type="System.Boolean" Scope="User">
@@ -32,14 +29,8 @@
     <Setting Name="StartMinimized" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">False</Value>
     </Setting>
-    <Setting Name="TrovesaurusCheckMail" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">False</Value>
-    </Setting>
     <Setting Name="MyModPacksJson" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
-    </Setting>
-    <Setting Name="TrovesaurusServerStatus" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">False</Value>
     </Setting>
     <Setting Name="TrovesaurusModsJson" Type="System.String" Scope="User">
       <Value Profile="(Default)" />

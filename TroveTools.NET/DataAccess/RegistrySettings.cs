@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using TroveTools.NET.Framework;
 using TroveTools.NET.Model;
 
@@ -30,10 +31,23 @@ namespace TroveTools.NET.DataAccess
         private const string WinUninstallSteamTrove = WinUninstall + @"\Steam App 304050";
         private const string GlyphTrove = "Glyph Trove";
         private const string LocationValue = "InstallLocation";
-        private const string LivePath = "Live";
-        private const string PtsPath = "PTS";
-        private const string SteamLivePath = @"Games\Trove\" + LivePath;
-        private const string SteamPtsPath = @"Games\Trove\" + PtsPath;
+
+        private const string SteamKey = @"SOFTWARE\Valve\Steam";
+        private const string SteamInstallPathValue = "InstallPath";
+        private const string SteamPathValue = "SteamPath";
+        private const string SteamLibraryFoldersFile = @"steamapps\libraryfolders.vdf";
+        private const string SteamTroveCommonPath = @"steamapps\common\Trove";
+        private const string TroveGamesPath = @"Games\Trove";
+
+        private const string GlyphSource = "Registry: Glyph";
+        private const string SteamSource = "Registry: Steam";
+
+        // Modern libraryfolders.vdf nests each library under a "path" key; the legacy format maps an index directly to a path.
+        // Both are anchored to the start of a line: the file lists one key/value pair per line, and without the anchor a
+        // numeric *value* (such as the one under "TimeNextStatsReport") reads as an index key and captures the next key as a path.
+        private const string VdfQuotedValue = "\"(?<path>(?:[^\"\\\\]|\\\\.)*)\"";
+        private static readonly Regex SteamLibraryPathRegex = new Regex("^\\s*\"path\"\\s+" + VdfQuotedValue, RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+        private static readonly Regex SteamLegacyLibraryRegex = new Regex("^\\s*\"\\d+\"\\s+" + VdfQuotedValue, RegexOptions.Multiline | RegexOptions.Compiled);
 
         public static bool RunAtStartup
         {
@@ -149,41 +163,144 @@ namespace TroveTools.NET.DataAccess
                     {
                         RegistryKey baseKey = null;
                         try { baseKey = RegistryKey.OpenBaseKey(hive, view); }
-                        catch { }
+                        catch (Exception ex) { log.Debug(string.Format("Unable to open registry hive {0} view {1}", hive, view), ex); }
+                        if (baseKey == null) continue;
 
-                        if (baseKey != null)
+                        using (baseKey)
                         {
-                            string path = null;
-
-                            // Glyph Registry settings
-                            using (var uninstallKey = baseKey?.OpenSubKey(WinUninstall))
-                            {
-                                foreach (string troveKey in uninstallKey?.GetSubKeyNames()?.Where(k => k.StartsWith(GlyphTrove)))
-                                {
-                                    path = GetRegistryValue(uninstallKey, troveKey, LocationValue, null);
-                                    if (path != null) potentialLocs.AddIfMissing(path, string.Format("{0} (Registry: Glyph)", troveKey.Replace("Glyph ", "")));
-                                }
-                            }
-
-                            // Steam
-                            path = GetRegistryValue(baseKey, WinUninstallSteamTrove, LocationValue, null);
-                            if (path != null)
-                            {
-                                // Steam Live (try adding Live folder by itself and under Games\Trove)
-                                potentialLocs.AddIfMissing(Path.Combine(path, LivePath), "Trove Live (Registry: Steam)");
-                                potentialLocs.AddIfMissing(Path.Combine(path, SteamLivePath), "Trove Live (Registry: Steam)");
-
-                                // Steam PTS (try adding PTS folder by itself and under Games\Trove)
-                                potentialLocs.AddIfMissing(Path.Combine(path, PtsPath), "Trove PTS (Registry: Steam)");
-                                potentialLocs.AddIfMissing(Path.Combine(path, SteamPtsPath), "Trove PTS (Registry: Steam)");
-                            }
-
-                            baseKey.Close();
+                            AddGlyphLocations(baseKey, potentialLocs);
+                            AddSteamAppLocations(baseKey, potentialLocs);
+                            AddSteamLibraryLocations(baseKey, potentialLocs);
                         }
                     }
                 }
             }
             catch (Exception ex) { log.Error("Error getting Trove locations from Windows Registry", ex); }
+        }
+
+        /// <summary>
+        /// Adds every Glyph install location, covering regional variants such as "Glyph Trove North America".
+        /// </summary>
+        private static void AddGlyphLocations(RegistryKey baseKey, Dictionary<string, string> potentialLocs)
+        {
+            try
+            {
+                using (var uninstallKey = baseKey.OpenSubKey(WinUninstall))
+                {
+                    if (uninstallKey == null) return;
+
+                    foreach (string troveKey in uninstallKey.GetSubKeyNames().Where(k => k.StartsWith(GlyphTrove, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        string path = GetRegistryValue(uninstallKey, troveKey, LocationValue, null);
+                        if (path.IsStringMissing()) continue;
+
+                        // The key normally points straight at the build folder, but probe below it as well in case it does not
+                        potentialLocs.AddIfMissing(path, string.Format("{0} ({1})", troveKey.Replace("Glyph ", ""), GlyphSource));
+                        AddTroveInstallRoot(path, GlyphSource, potentialLocs);
+                    }
+                }
+            }
+            catch (Exception ex) { log.Warn("Error getting Glyph Trove locations from Windows Registry", ex); }
+        }
+
+        /// <summary>
+        /// Adds the install location recorded by Steam's uninstall entry for Trove (app 304050).
+        /// </summary>
+        private static void AddSteamAppLocations(RegistryKey baseKey, Dictionary<string, string> potentialLocs)
+        {
+            // Steam writes this value empty for some installs, so treat blank the same as absent
+            string path = GetRegistryValue(baseKey, WinUninstallSteamTrove, LocationValue, null);
+            if (path.IsStringMissing()) return;
+
+            AddTroveInstallRoot(path, SteamSource, potentialLocs);
+        }
+
+        /// <summary>
+        /// Adds Trove installs found across every Steam library, including libraries on secondary drives.
+        /// </summary>
+        private static void AddSteamLibraryLocations(RegistryKey baseKey, Dictionary<string, string> potentialLocs)
+        {
+            try
+            {
+                string steamRoot = GetRegistryValue(baseKey, SteamKey, SteamInstallPathValue, null);
+                if (steamRoot.IsStringMissing()) steamRoot = GetRegistryValue(baseKey, SteamKey, SteamPathValue, null);
+                if (steamRoot.IsStringMissing()) return;
+
+                foreach (string library in GetSteamLibraryFolders(steamRoot))
+                    AddTroveInstallRoot(Path.Combine(library, SteamTroveCommonPath), SteamSource, potentialLocs);
+            }
+            catch (Exception ex) { log.Warn("Error getting Steam library Trove locations from Windows Registry", ex); }
+        }
+
+        /// <summary>
+        /// Returns every Steam library folder: the Steam install itself plus those listed in libraryfolders.vdf.
+        /// </summary>
+        private static List<string> GetSteamLibraryFolders(string steamRoot)
+        {
+            var libraries = new List<string>();
+
+            // The default library lives inside the Steam installation itself
+            libraries.AddIfMissing(steamRoot);
+            try
+            {
+                string libraryFolders = Path.Combine(steamRoot, SteamLibraryFoldersFile);
+                if (!File.Exists(libraryFolders)) return libraries;
+
+                string contents = File.ReadAllText(libraryFolders);
+                var matches = SteamLibraryPathRegex.Matches(contents);
+                if (matches.Count == 0) matches = SteamLegacyLibraryRegex.Matches(contents);
+
+                foreach (Match match in matches)
+                {
+                    string library = UnescapeVdfString(match.Groups["path"].Value);
+                    if (!library.IsStringMissing()) libraries.AddIfMissing(library);
+                }
+            }
+            catch (Exception ex) { log.Warn(string.Format("Error reading Steam library folders under [{0}]", steamRoot), ex); }
+            return libraries;
+        }
+
+        private static string UnescapeVdfString(string value)
+        {
+            return value.Replace("\\\\", "\\").Replace("\\\"", "\"");
+        }
+
+        /// <summary>
+        /// Adds each build folder (Live, PTS, and any future name) beneath a Trove install root. The build folder
+        /// sits either directly under the root or below Games\Trove depending on how the game was installed.
+        /// </summary>
+        private static void AddTroveInstallRoot(string troveRoot, string source, Dictionary<string, string> potentialLocs)
+        {
+            if (troveRoot.IsStringMissing()) return;
+            try
+            {
+                // Glyph points straight at the build folder, so there is nothing below it worth probing
+                if (TroveExecutable.IsValidLocation(troveRoot))
+                {
+                    potentialLocs.AddIfMissing(troveRoot, string.Format("Trove {0} ({1})", Path.GetFileName(troveRoot), source));
+                    return;
+                }
+
+                AddBuildFolders(troveRoot, source, potentialLocs);
+                AddBuildFolders(Path.Combine(troveRoot, TroveGamesPath), source, potentialLocs);
+            }
+            catch (Exception ex) { log.Warn(string.Format("Error probing Trove install root [{0}]", troveRoot), ex); }
+        }
+
+        /// <summary>
+        /// Adds every subfolder of the given parent as a potential location. Folders that hold no Trove executable
+        /// are discarded later by <see cref="TroveExecutable.IsValidLocation"/>.
+        /// </summary>
+        private static void AddBuildFolders(string parent, string source, Dictionary<string, string> potentialLocs)
+        {
+            try
+            {
+                if (!Directory.Exists(parent)) return;
+
+                foreach (string buildFolder in Directory.GetDirectories(parent))
+                    potentialLocs.AddIfMissing(buildFolder, string.Format("Trove {0} ({1})", Path.GetFileName(buildFolder), source));
+            }
+            catch (Exception ex) { log.Warn(string.Format("Error listing build folders under [{0}]", parent), ex); }
         }
 
         private static string GetRegistryValue(RegistryKey baseKey, string subKeyName, string valueName, string defaultValue)

@@ -209,16 +209,24 @@
     <value>Trove executable</value>
     <comment>Add location open file dialog filter</comment>
   </data>
+  <data name="Settings_AddLocationDialog_FilterAll" xml:space="preserve">
+    <value>All executables</value>
+    <comment>Add location open file dialog filter for renamed Trove executables</comment>
+  </data>
   <data name="Settings_AddLocationDialog_Title" xml:space="preserve">
-    <value>Add Trove location: select Trove.exe file</value>
+    <value>Add Trove location: select the Trove executable file</value>
     <comment>Add location open file dialog title</comment>
+  </data>
+  <data name="TroveLocation_Error_ExecutableNotFound" xml:space="preserve">
+    <value>No Trove executable was found in {0}</value>
+    <comment>Error message for when no Trove executable can be resolved in a location</comment>
   </data>
   <data name="TroveLocation_Error_LocationNameMissing" xml:space="preserve">
     <value>Location name is missing</value>
     <comment>Error message for when Trove Location name is missing</comment>
   </data>
   <data name="TroveLocation_Error_LocationPathInvalid" xml:space="preserve">
-    <value>Location path is invalid: it does not contain the file Trove.exe</value>
+    <value>Location path is invalid: it does not contain a Trove executable</value>
     <comment>Error message for when Trove Location path is invalid</comment>
   </data>
   <data name="TroveLocation_Error_LocationPathMissing" xml:space="preserve">

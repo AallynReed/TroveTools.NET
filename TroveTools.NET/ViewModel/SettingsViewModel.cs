@@ -63,9 +63,6 @@ namespace TroveTools.NET.ViewModel
                     Locations.Add(new TroveLocationViewModel(loc));
                 }
 
-                // Start Trove game status timer on load if setting is enabled
-                if (UpdateTroveGameStatus) TroveGameStatus.StartTimer(TrovesaurusAccountLinkKey);
-
                 // Setup auto update interval options
 #if DEBUG
                 _AutoUpdateIntervals.Add(new TimeSpan(0, 0, 30));
@@ -107,7 +104,6 @@ namespace TroveTools.NET.ViewModel
 
         public void Closing()
         {
-            if (UpdateTroveGameStatus) TroveGameStatus.StopTimer();
         }
         #endregion
 
@@ -199,51 +195,6 @@ namespace TroveTools.NET.ViewModel
                 else
                     MainWindowViewModel.Instance.MyMods.StopUpdateTimer();
                 RaisePropertyChanged("AutoUpdateMods");
-            }
-        }
-
-        public bool UpdateTroveGameStatus
-        {
-            get { return SettingsDataProvider.UpdateTroveGameStatus; }
-            set
-            {
-                SettingsDataProvider.UpdateTroveGameStatus = value;
-                RaisePropertyChanged("UpdateTroveGameStatus");
-
-                if (value)
-                    TroveGameStatus.StartTimer(TrovesaurusAccountLinkKey);
-                else
-                    TroveGameStatus.StopTimer();
-            }
-        }
-
-        public bool TrovesaurusCheckMail
-        {
-            get { return SettingsDataProvider.TrovesaurusCheckMail; }
-            set
-            {
-                SettingsDataProvider.TrovesaurusCheckMail = value;
-                RaisePropertyChanged("TrovesaurusCheckMail");
-            }
-        }
-
-        public bool TrovesaurusServerStatus
-        {
-            get { return SettingsDataProvider.TrovesaurusServerStatus; }
-            set
-            {
-                SettingsDataProvider.TrovesaurusServerStatus = value;
-                RaisePropertyChanged("TrovesaurusServerStatus");
-            }
-        }
-
-        public string TrovesaurusAccountLinkKey
-        {
-            get { return SettingsDataProvider.TrovesaurusAccountLinkKey; }
-            set
-            {
-                SettingsDataProvider.TrovesaurusAccountLinkKey = value;
-                RaisePropertyChanged("TrovesaurusAccountLinkKey");
             }
         }
 

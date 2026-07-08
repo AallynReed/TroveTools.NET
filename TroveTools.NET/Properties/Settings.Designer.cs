@@ -61,28 +61,16 @@ namespace TroveTools.NET.Properties {
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("")]
-        public string TrovesaurusAccountLinkKey {
-            get {
-                return ((string)(this["TrovesaurusAccountLinkKey"]));
-            }
-            set {
-                this["TrovesaurusAccountLinkKey"] = value;
-            }
-        }
-        
-        [global::System.Configuration.UserScopedSettingAttribute()]
-        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("False")]
-        public bool UpdateTroveGameStatus {
+        public bool ShowNewsShopOffers {
             get {
-                return ((bool)(this["UpdateTroveGameStatus"]));
+                return ((bool)(this["ShowNewsShopOffers"]));
             }
             set {
-                this["UpdateTroveGameStatus"] = value;
+                this["ShowNewsShopOffers"] = value;
             }
         }
-        
+
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("False")]
@@ -145,18 +133,6 @@ namespace TroveTools.NET.Properties {
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("False")]
-        public bool TrovesaurusCheckMail {
-            get {
-                return ((bool)(this["TrovesaurusCheckMail"]));
-            }
-            set {
-                this["TrovesaurusCheckMail"] = value;
-            }
-        }
-        
-        [global::System.Configuration.UserScopedSettingAttribute()]
-        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("")]
         public string MyModPacksJson {
             get {
@@ -166,19 +142,7 @@ namespace TroveTools.NET.Properties {
                 this["MyModPacksJson"] = value;
             }
         }
-        
-        [global::System.Configuration.UserScopedSettingAttribute()]
-        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("False")]
-        public bool TrovesaurusServerStatus {
-            get {
-                return ((bool)(this["TrovesaurusServerStatus"]));
-            }
-            set {
-                this["TrovesaurusServerStatus"] = value;
-            }
-        }
-        
+
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("")]

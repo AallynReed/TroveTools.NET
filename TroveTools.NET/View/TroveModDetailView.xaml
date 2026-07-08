@@ -37,10 +37,10 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Image Grid.Row="0" Grid.Column="0" Grid.RowSpan="5" Source="{Binding ImagePath, Converter={c:ImagePathConverter}}" MaxHeight="90" MaxWidth="90" Margin="0,0,6,0">
+            <Image Grid.Row="0" Grid.Column="0" Grid.RowSpan="5" Source="{Binding DisplayImagePath, Converter={c:ImagePathConverter}}" MaxHeight="90" MaxWidth="90" Margin="0,0,6,0">
                 <Image.ToolTip>
                     <ToolTip DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}">
-                        <Image Source="{Binding DataContext.ImageFullPath}" MaxHeight="600" MaxWidth="600" StretchDirection="DownOnly" />
+                        <Image Source="{Binding DataContext.DisplayImageFullPath, Converter={c:ImagePathConverter}}" MaxHeight="600" MaxWidth="600" StretchDirection="DownOnly" />
                     </ToolTip>
                 </Image.ToolTip>
             </Image>

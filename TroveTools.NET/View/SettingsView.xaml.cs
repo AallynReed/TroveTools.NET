@@ -27,7 +27,10 @@ namespace TroveTools.NET.View
             {
                 OpenFileDialog dialog = new OpenFileDialog();
                 dialog.Title = Strings.Settings_AddLocationDialog_Title;
-                dialog.Filter = string.Format("{0}|Trove.exe", Strings.Settings_AddLocationDialog_Filter);
+
+                // Match any Trove build (Trove.exe, Trove_x64.exe), falling back to any executable for renamed installs
+                dialog.Filter = string.Format("{0}|Trove*.exe|{1}|*.exe",
+                    Strings.Settings_AddLocationDialog_Filter, Strings.Settings_AddLocationDialog_FilterAll);
                 dialog.CheckFileExists = true;
 
                 if (dialog.ShowDialog() == true)

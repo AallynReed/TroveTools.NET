@@ -12,7 +12,7 @@ using TroveTools.NET.Model;
 namespace TroveTools.NET.Converter
 {
     [ValueConversion(typeof(string), typeof(BitmapImage))]
-    class UriToCachedImageConverter : ConverterMarkupExtension<ImagePathConverter>
+    class UriToCachedImageConverter : ConverterMarkupExtension<UriToCachedImageConverter>
     {
         private static readonly ILog log = LogManager.GetLogger(System.Reflection.MethodBase.GetCurrentMethod().DeclaringType);
 

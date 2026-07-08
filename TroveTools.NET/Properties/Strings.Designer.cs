@@ -259,7 +259,16 @@ namespace TroveTools.NET.Properties {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Add Trove location: select Trove.exe file.
+        ///   Looks up a localized string similar to All executables.
+        /// </summary>
+        public static string Settings_AddLocationDialog_FilterAll {
+            get {
+                return ResourceManager.GetString("Settings_AddLocationDialog_FilterAll", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Add Trove location: select the Trove executable file.
         /// </summary>
         public static string Settings_AddLocationDialog_Title {
             get {
@@ -277,6 +286,15 @@ namespace TroveTools.NET.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to No Trove executable was found in {0}.
+        /// </summary>
+        public static string TroveLocation_Error_ExecutableNotFound {
+            get {
+                return ResourceManager.GetString("TroveLocation_Error_ExecutableNotFound", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Location name is missing.
         /// </summary>
         public static string TroveLocation_Error_LocationNameMissing {
@@ -284,9 +302,9 @@ namespace TroveTools.NET.Properties {
                 return ResourceManager.GetString("TroveLocation_Error_LocationNameMissing", resourceCulture);
             }
         }
-        
+
         /// <summary>
-        ///   Looks up a localized string similar to Location path is invalid: it does not contain the file Trove.exe.
+        ///   Looks up a localized string similar to Location path is invalid: it does not contain a Trove executable.
         /// </summary>
         public static string TroveLocation_Error_LocationPathInvalid {
             get {

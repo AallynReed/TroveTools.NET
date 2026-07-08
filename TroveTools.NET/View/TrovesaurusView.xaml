@@ -24,8 +24,6 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
@@ -34,7 +32,7 @@
             <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
 
-        <ScrollViewer Grid.Row="0" Grid.Column="0" Grid.RowSpan="4" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Row="0" Grid.Column="0" Grid.RowSpan="2" VerticalScrollBarVisibility="Auto">
             <StackPanel Orientation="Vertical">
                 <!-- Online Streams -->
                 <StackPanel Orientation="Vertical">
@@ -97,9 +95,14 @@
                 </StackPanel>
 
                 <!-- Trove News -->
-                <TextBlock HorizontalAlignment="Stretch" Background="Orange" Foreground="White" Style="{StaticResource OribitronFontTextBlock}" FontSize="18" FontWeight="Bold" Padding="3">
-                    <Hyperlink Command="{Binding LaunchTrovesaurusNewCommand}" Foreground="White">Trove News</Hyperlink>
-                </TextBlock>
+                <DockPanel Background="Orange">
+                    <CheckBox DockPanel.Dock="Right" Margin="5,0,8,0" VerticalAlignment="Center" Foreground="White" Content="Show shop offers"
+                              IsChecked="{Binding ShowNewsShopOffers}"
+                              ToolTip="Shop promotions from the official Trove news feed are hidden by default"/>
+                    <TextBlock HorizontalAlignment="Left" Foreground="White" Style="{StaticResource OribitronFontTextBlock}" FontSize="18" FontWeight="Bold" Padding="3">
+                        <Hyperlink Command="{Binding LaunchTroveNewsCommand}" Foreground="White">Trove News</Hyperlink>
+                    </TextBlock>
+                </DockPanel>
                 <ItemsControl ItemsSource="{Binding Path=NewsView}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -110,14 +113,14 @@
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
 
-                                    <TextBlock Margin="5" Grid.Row="0" Grid.Column="0">
-                                        <Hyperlink Command="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type UserControl}}, Path=DataContext.LaunchTrovesaurusCommand}"
+                                    <TextBlock Margin="5" Grid.Column="0">
+                                        <Hyperlink Command="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type UserControl}}, Path=DataContext.LaunchNewsItemCommand}"
                                                    CommandParameter="{Binding Url}" ToolTip="{Binding Url}" Foreground="{x:Null}">
                                             <Image MaxWidth="225" Source="{Binding ImagePath, Converter={c:ImagePathConverter}}"/>
                                         </Hyperlink>
                                     </TextBlock>
-                                    <TextBlock TextWrapping="Wrap" FontSize="14" Grid.Row="0" Grid.Column="1" Margin="5">
-                                        <Hyperlink Command="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type UserControl}}, Path=DataContext.LaunchTrovesaurusCommand}"
+                                    <TextBlock TextWrapping="Wrap" FontSize="14" Grid.Column="1" Margin="5">
+                                        <Hyperlink Command="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type UserControl}}, Path=DataContext.LaunchNewsItemCommand}"
                                                    CommandParameter="{Binding Url}" ToolTip="{Binding Url}">
                                             <Run Text="{Binding Title}"/>
                                         </Hyperlink><LineBreak/>
@@ -127,10 +130,8 @@
                                         <LineBreak/>
                                         <wpf:HtmlLabel Text="{Binding PreviewHtml}" AutoSizeHeightOnly="True"
                                                        BaseStylesheet="{Binding Source={x:Static vm:MainWindowViewModel.Instance}, Path=HtmlFieldStylesheet, Mode=OneWay}"/><LineBreak/>
-                                        <Run FontWeight="Bold" Text="{Binding Views, Converter={c:QuantityToStringConverter}, ConverterParameter='view'}"/>,
-                                        <Run FontWeight="Bold" Text="{Binding Comments, Converter={c:QuantityToStringConverter}, ConverterParameter='comment'}"/><LineBreak/>
-                                        
-                                        <ItemsControl ItemsSource="{Binding Tags}">
+
+                                        <ItemsControl ItemsSource="{Binding Categories}">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
                                                     <StackPanel Orientation="Horizontal"/>
@@ -139,7 +140,7 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <TextBlock Margin="0,0,5,0">
-                                                        <Hyperlink Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.LaunchTrovesaurusNewsTagCommand}"
+                                                        <Hyperlink Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.LaunchNewsCategoryCommand}"
                                                                    CommandParameter="{Binding Mode=OneWay}"><Run Text="{Binding Mode=OneWay}"/></Hyperlink>
                                                     </TextBlock>
                                                 </DataTemplate>
@@ -166,163 +167,8 @@
             </TextBlock>
         </ToolBar>
 
-        <!-- Trove Server Status -->
-        <GroupBox Grid.Row="1" Grid.Column="1" FontSize="14" Margin="5" DataContext="{Binding ServerStatus}">
-            <GroupBox.Header>
-                <TextBlock FontWeight="Bold" Style="{StaticResource OribitronFontTextBlock}">
-                    <Hyperlink Command="{Binding DataContext.LaunchServerStatusCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">Trove Server Status</Hyperlink>
-                </TextBlock>
-            </GroupBox.Header>
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock FontSize="12" Margin="5" Grid.ColumnSpan="3">
-                    <TextBlock.Visibility>
-                        <MultiBinding Converter="{c:NullValueMultiConverter}">
-                            <Binding/>
-                            <Binding Source="{x:Static Visibility.Visible}"/>
-                            <Binding Source="{x:Static Visibility.Collapsed}"/>
-                        </MultiBinding>
-                    </TextBlock.Visibility>
-                    No server status available right now
-                </TextBlock>
-                <!-- Live Launcher Status -->
-                <ContentControl Grid.Column="0" FontSize="14" Margin="5" DataContext="{Binding Live}" Visibility="{Binding Converter={c:NullToVisibilityConverter}}">
-                    <ContentControl.Style>
-                        <Style TargetType="ContentControl">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Path=Online}" Value="False">
-                                    <Setter Property="ContentTemplate">
-                                        <Setter.Value>
-                                            <DataTemplate>
-                                                <TextBlock Foreground="Red">
-                                                    <Bold>Live Launcher:</Bold><LineBreak/>
-                                                    Offline <Image Source="/Resources/glyphicons-193-remove-sign.png" Width="13" Height="13" VerticalAlignment="Center" /><LineBreak/>
-                                                    <Run Text="{Binding DataContext.DateTime, Mode=OneWay, Converter={c:DateTimeOrTimeSpanStringConverter},
-                                                                        RelativeSource={RelativeSource AncestorType=ContentControl}}"
-                                                         ToolTip="{Binding DataContext.DateTime, StringFormat=g, RelativeSource={RelativeSource AncestorType=ContentControl}}"/>
-                                                </TextBlock>
-                                            </DataTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ContentControl.Style>
-                    <TextBlock Foreground="Green">
-                        <Bold>Live Launcher:</Bold><LineBreak/>
-                        Online <Image Source="/Resources/glyphicons-194-ok-sign.png" Width="13" Height="13" VerticalAlignment="Center" /><LineBreak/>
-                        <Run Text="{Binding DateTime, Converter={c:DateTimeOrTimeSpanStringConverter}, Mode=OneWay}" ToolTip="{Binding DateTime, StringFormat=g}"/>
-                    </TextBlock>
-                </ContentControl>
-
-                <!-- Live Server Status -->
-                <ContentControl Grid.Column="1" FontSize="14" Margin="5" DataContext="{Binding Server}" Visibility="{Binding Converter={c:NullToVisibilityConverter}}">
-                    <ContentControl.Style>
-                        <Style TargetType="ContentControl">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Path=Online}" Value="False">
-                                    <Setter Property="ContentTemplate">
-                                        <Setter.Value>
-                                            <DataTemplate>
-                                                <TextBlock Foreground="Red">
-                                                    <Bold>Live Server:</Bold><LineBreak/>
-                                                    Offline <Image Source="/Resources/glyphicons-193-remove-sign.png" Width="13" Height="13" VerticalAlignment="Center" /><LineBreak/>
-                                                    <Run Text="{Binding DataContext.DateTime, Mode=OneWay, Converter={c:DateTimeOrTimeSpanStringConverter},
-                                                                        RelativeSource={RelativeSource AncestorType=ContentControl}}"
-                                                         ToolTip="{Binding DataContext.DateTime, StringFormat=g, RelativeSource={RelativeSource AncestorType=ContentControl}}"/>
-                                                </TextBlock>
-                                            </DataTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ContentControl.Style>
-                    <TextBlock Foreground="Green">
-                        <Bold>Live Server:</Bold><LineBreak/>
-                        Online <Image Source="/Resources/glyphicons-194-ok-sign.png" Width="13" Height="13" VerticalAlignment="Center" /><LineBreak/>
-                        <Run Text="{Binding DateTime, Converter={c:DateTimeOrTimeSpanStringConverter}, Mode=OneWay}" ToolTip="{Binding DateTime, StringFormat=g}"/>
-                    </TextBlock>
-                </ContentControl>
-
-                <!-- PTS Server Status -->
-                <ContentControl Grid.Column="2" FontSize="14" Margin="5" DataContext="{Binding PTS}" Visibility="{Binding Converter={c:NullToVisibilityConverter}}">
-                    <ContentControl.Style>
-                        <Style TargetType="ContentControl">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Path=Online}" Value="False">
-                                    <Setter Property="ContentTemplate">
-                                        <Setter.Value>
-                                            <DataTemplate>
-                                                <TextBlock Foreground="Red">
-                                                    <Bold ToolTip="Public Test Server">PTS:</Bold><LineBreak/>
-                                                    Offline <Image Source="/Resources/glyphicons-193-remove-sign.png" Width="13" Height="13" VerticalAlignment="Center" /><LineBreak/>
-                                                    <Run Text="{Binding DataContext.DateTime, Mode=OneWay, Converter={c:DateTimeOrTimeSpanStringConverter},
-                                                                        RelativeSource={RelativeSource AncestorType=ContentControl}}"
-                                                         ToolTip="{Binding DataContext.DateTime, StringFormat=g, RelativeSource={RelativeSource AncestorType=ContentControl}}"/>
-                                                </TextBlock>
-                                            </DataTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ContentControl.Style>
-                    <TextBlock Foreground="Green">
-                        <Bold ToolTip="Public Test Server">PTS:</Bold><LineBreak/>
-                        Online <Image Source="/Resources/glyphicons-194-ok-sign.png" Width="13" Height="13" VerticalAlignment="Center" /><LineBreak/>
-                        <Run Text="{Binding DateTime, Converter={c:DateTimeOrTimeSpanStringConverter}, Mode=OneWay}" ToolTip="{Binding DateTime, StringFormat=g}"/>
-                    </TextBlock>
-                </ContentControl>
-            </Grid>
-        </GroupBox>
-
-        <!-- Trovesaurus Mail -->
-        <GroupBox Grid.Row="2" Grid.Column="1" Margin="5" FontSize="14"
-                  Visibility="{Binding Source={x:Static vm:MainWindowViewModel.Instance}, Path=Settings.TrovesaurusCheckMail, Converter={c:BooleanToVisibilityConverter}}">
-            <GroupBox.Header>
-                <TextBlock FontWeight="Bold" Style="{StaticResource OribitronFontTextBlock}">
-                    <Hyperlink Command="{Binding LaunchTrovesaurusMailCommand}">Trovesaurus Mail</Hyperlink>
-                </TextBlock>
-            </GroupBox.Header>
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-
-                <TextBlock Grid.Column="0">
-                    <Hyperlink Foreground="{x:Null}" Command="{Binding LaunchTrovesaurusMailCommand}">
-                        <Image Source="/Resources/glyphicons-11-envelope.png" Width="24" Height="16" Margin="5" />
-                    </Hyperlink>
-                </TextBlock>
-                <ContentControl Grid.Column="1" FontSize="14" Margin="5">
-                    <ContentControl.Style>
-                        <Style TargetType="ContentControl">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Path=MailCount}" Value="0">
-                                    <Setter Property="ContentTemplate">
-                                        <Setter.Value>
-                                            <DataTemplate>
-                                                <TextBlock>No unread messages</TextBlock>
-                                            </DataTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ContentControl.Style>
-                    <TextBlock Foreground="Green" FontWeight="Bold" Text="{Binding Path=MailCountDisplay, Mode=OneWay}"/>
-                </ContentControl>
-            </Grid>
-        </GroupBox>
-
         <!-- Events and Contests Calendar -->
-        <GroupBox Grid.Row="3" Grid.Column="1" FontSize="14" Margin="5">
+        <GroupBox Grid.Row="1" Grid.Column="1" FontSize="14" Margin="5">
             <GroupBox.Header>
                 <TextBlock FontWeight="Bold" Style="{StaticResource OribitronFontTextBlock}">
                     <Hyperlink Command="{Binding LaunchTrovesaurusCalendarCommand}">Events and Contests Calendar</Hyperlink>

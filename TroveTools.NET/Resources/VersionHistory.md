@@ -12,6 +12,17 @@ If you are a new player lower than Mastery Rank 20, you can earn a free class co
 - **Pirrot Merchants:** a list of items that can be purchased from the pirate merchants in Treasure Isles including identifying features of the ships
 - **Mastery:** a list of various things that grant mastery points
 
+## Version 1.3.0.0 Release (7/8/2026)
+- Settings tab: Trove game detection no longer assumes the executable is named Trove.exe. The 64-bit game ships as Trove_x64.exe, so locations are now found by inspecting each executable in the folder, which also detects renamed installs
+- Settings tab: Steam installs on secondary drives are now detected by reading Steam's libraryfolders.vdf, and an empty Steam InstallLocation registry value no longer produces bogus locations
+- Settings tab: Removed the Trovesaurus Settings section along with the Trovesaurus mail check and online game status reporting, as those Trovesaurus endpoints no longer exist
+- Get More Mods tab: Switched to the complete Trovesaurus mod catalog, which lists roughly 1,100 mods the previous feed left out. Each mod's full version history is merged in from the older feed so the download menus still offer every published file
+- Get More Mods tab: Fixed mod preview images that never loaded because Trovesaurus omits the file extension from the image addresses of PNG uploads, affecting about a quarter of the catalog
+- Trovesaurus tab: Trove News now comes from the official trovegame.com feed, with shop promotions hidden behind a "Show shop offers" toggle
+- Trovesaurus tab: Removed the Trove Server Status panel, as the Trovesaurus status endpoint no longer exists
+- Trovesaurus tab: Fixed the Events and Contests Calendar images, which the calendar feed now supplies in a different field
+- My Mods tab: Installed mods now show the preview image packed inside their .tmod file, falling back to the Trovesaurus preview when the mod does not carry one
+
 ## Version 1.2.0.5 Release (3/20/2017)
 - Settings tab: Modified method of accessing 32-bit and 64-bit Registry settings to detect Trove game location and added Registry search for "Glyph Trove" in order to accomodate the various regions (such as "Glyph Trove North America", etc.)
 - Settings tab: Updated method of determining when the Trove game is running for the Trovesaurus Online Status. When Trove.exe is run with a tool command line (when building mods or extracting archives) this is not counted as the game running

@@ -31,6 +31,14 @@ namespace TroveTools.NET.DataAccess
             get { return ResolveFolder(Path.Combine(AppDataFolder, "mods")); }
         }
 
+        /// <summary>
+        /// Cache for preview images extracted out of installed .tmod files.
+        /// </summary>
+        public static string PreviewsFolder
+        {
+            get { return ResolveFolder(Path.Combine(AppDataFolder, "previews")); }
+        }
+
         public static string TroveToolboxModsFolder
         {
             get
@@ -115,42 +123,16 @@ namespace TroveTools.NET.DataAccess
             }
         }
 
-        public static string TrovesaurusAccountLinkKey
+        /// <summary>
+        /// Whether shop promotions from the official Trove news feed are shown alongside real news. Hidden by
+        /// default, matching Better Trove Tools and the Trove API site.
+        /// </summary>
+        public static bool ShowNewsShopOffers
         {
-            get { return Settings.Default.TrovesaurusAccountLinkKey; }
+            get { return Settings.Default.ShowNewsShopOffers; }
             set
             {
-                Settings.Default.TrovesaurusAccountLinkKey = value;
-                Settings.Default.Save();
-            }
-        }
-
-        public static bool UpdateTroveGameStatus
-        {
-            get { return Settings.Default.UpdateTroveGameStatus; }
-            set
-            {
-                Settings.Default.UpdateTroveGameStatus = value;
-                Settings.Default.Save();
-            }
-        }
-
-        public static bool TrovesaurusCheckMail
-        {
-            get { return Settings.Default.TrovesaurusCheckMail; }
-            set
-            {
-                Settings.Default.TrovesaurusCheckMail = value;
-                Settings.Default.Save();
-            }
-        }
-
-        public static bool TrovesaurusServerStatus
-        {
-            get { return Settings.Default.TrovesaurusServerStatus; }
-            set
-            {
-                Settings.Default.TrovesaurusServerStatus = value;
+                Settings.Default.ShowNewsShopOffers = value;
                 Settings.Default.Save();
             }
         }

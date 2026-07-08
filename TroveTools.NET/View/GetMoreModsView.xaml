@@ -79,10 +79,10 @@
                         <GridViewColumnHeader IsHitTestVisible="False" Tag="Image"/>
                         <GridViewColumn.CellTemplate>
                             <DataTemplate>
-                                <Image Source="{Binding ImagePath, Converter={c:ImagePathConverter}}" MaxWidth="50" MaxHeight="50">
+                                <Image Source="{Binding DisplayImagePath, Converter={c:ImagePathConverter}}" MaxWidth="50" MaxHeight="50">
                                     <Image.ToolTip>
                                         <ToolTip DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}">
-                                            <Image Source="{Binding DataContext.ImageFullPath}" MaxHeight="600" MaxWidth="600" StretchDirection="DownOnly" />
+                                            <Image Source="{Binding DataContext.DisplayImageFullPath, Converter={c:ImagePathConverter}}" MaxHeight="600" MaxWidth="600" StretchDirection="DownOnly" />
                                         </ToolTip>
                                     </Image.ToolTip>
                                 </Image>

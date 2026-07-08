@@ -1,5 +1,6 @@
 ﻿using log4net;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -20,7 +21,18 @@ namespace TroveTools.NET.Model
         private static readonly ILog log = LogManager.GetLogger(System.Reflection.MethodBase.GetCurrentMethod().DeclaringType);
 
         public const string TrovesaurusBaseUrl = "https://trovesaurus.com/";
-        public const string ModListUrl = TrovesaurusBaseUrl + "modsapi.php?mode=list";
+
+        /// <summary>
+        /// Complete mod catalog. The legacy <see cref="ModVersionHistoryUrl"/> feed silently truncates its results
+        /// (it returns roughly 1,100 fewer mods), so this is the authoritative source of which mods exist.
+        /// </summary>
+        public const string ModListUrl = TrovesaurusBaseUrl + "api/mods-all";
+
+        /// <summary>
+        /// Legacy mod feed. Truncated, but the only endpoint that returns a mod's full upload history rather than
+        /// just its newest file, so it is merged into the catalog to keep the per-version download menus working.
+        /// </summary>
+        public const string ModVersionHistoryUrl = TrovesaurusBaseUrl + "modsapi.php?mode=list";
         public const string ModDownloadUrl = TrovesaurusBaseUrl + "mod.php?id={0}&download={1}";
         public const string ModViewUrl = TrovesaurusBaseUrl + "mod.php?id={0}";
         public const string ModPacksUrl = TrovesaurusBaseUrl + "modpacks";
@@ -29,18 +41,8 @@ namespace TroveTools.NET.Model
         public const string UserProfileUrl = TrovesaurusBaseUrl + "user={0}/{1}";
         public const string CalendarUrl = TrovesaurusBaseUrl + "toolbox/calendar.php";
         public const string CalendarPageUrl = TrovesaurusBaseUrl + "calendar";
-        public const string NewsUrl = TrovesaurusBaseUrl + "feeds/news.php";
-        public const string NewsPageUrl = TrovesaurusBaseUrl + "news";
-        public const string NewsTagUrl = TrovesaurusBaseUrl + "news.php?t={0}";
-        public const string ServerStatusUrl = TrovesaurusBaseUrl + "statusjson.php";
-        public const string ServerStatusHtmlUrl = TrovesaurusBaseUrl + "_status.php";
-        public const string ServerStatusPage = TrovesaurusBaseUrl + "status.php";
         public const string OnlineStreamsUrl = TrovesaurusBaseUrl + "feeds/onlinestreams.php";
         public const string OnlineStreamsPageUrl = TrovesaurusBaseUrl + "livestreams.php";
-        public const string TroveLaunchUrl = TrovesaurusBaseUrl + "toolbox/ping.php?action=launch";
-        public const string TroveCloseUrl = TrovesaurusBaseUrl + "toolbox/ping.php?action=close";
-        public const string MailCountUrl = TrovesaurusBaseUrl + "toolbox/mailcount.php";
-        public const string MailboxUrl = TrovesaurusBaseUrl + "mail";
 
         public const string ModLoaderQuerystring = "ml=TroveTools.NET";
         public const string ModPackRegex = @"<h3><a href=""(?<Url>https?://(?:www\.)?trovesaurus\.com/modpack=(?<PackId>\d+)/[^""]*)"">(?<Name>[^<]*)</a></h3>.*?Created by <a href=[^>]+>(?<Author>[^<]+)</a>(?<Details>.*?)<hr/>";
@@ -48,7 +50,6 @@ namespace TroveTools.NET.Model
 
         private static List<TroveMod> _ModList = null;
         private static List<TroveModPack> _ModPackList = null;
-        private static List<TrovesaurusNewsItem> _NewsList = null;
         private static List<TrovesaurusCalendarItem> _CalendarList = null;
         private static List<TrovesaurusOnlineStream> _StreamList = null;
 
@@ -67,15 +68,6 @@ namespace TroveTools.NET.Model
             {
                 if (_ModPackList == null) RefreshModPackList();
                 return _ModPackList;
-            }
-        }
-
-        public static List<TrovesaurusNewsItem> NewsList
-        {
-            get
-            {
-                if (_NewsList == null) RefreshNewsList();
-                return _NewsList;
             }
         }
 
@@ -103,11 +95,26 @@ namespace TroveTools.NET.Model
         {
             try
             {
-                string url = AddQuerystring(ModListUrl);
-                using (var client = OpenWebClient()) _ModList = JsonConvert.DeserializeObject<List<TroveMod>>(client.DownloadString(url));
+                // The catalog endpoint lists every mod but only its newest file, while the legacy feed carries each
+                // mod's full upload history yet omits ~1,100 mods. Take the catalog as the source of truth and merge
+                // the history into it; either request failing still leaves a usable, if reduced, list.
+                List<TroveMod> catalog = DownloadModList(ModListUrl, "mod catalog");
+                List<TroveMod> history = DownloadModList(ModVersionHistoryUrl, "mod version history");
+
+                if (catalog != null)
+                {
+                    if (history != null) MergeVersionHistory(catalog, history);
+                    else log.Warn("Using the Trovesaurus mod catalog without version history: only the newest file of each mod is available");
+                    _ModList = catalog;
+                }
+                else if (history != null)
+                {
+                    log.Warn("Falling back to the legacy Trovesaurus mod feed: some mods will be missing from the list");
+                    _ModList = history;
+                }
 
                 // Save mod list to settings
-                try { SettingsDataProvider.TrovesaurusMods = _ModList; } catch { }
+                if (_ModList != null) { try { SettingsDataProvider.TrovesaurusMods = _ModList; } catch { } }
             }
             catch (Exception ex) { log.Error("Error refreshing Trovesaurus mod list", ex); }
             finally
@@ -115,6 +122,77 @@ namespace TroveTools.NET.Model
                 // Load from cached mod list if an error occurred
                 if (_ModList == null) _ModList = SettingsDataProvider.TrovesaurusMods;
             }
+        }
+
+        /// <summary>
+        /// Downloads and parses a Trovesaurus mod feed, returning null when it cannot be retrieved.
+        /// </summary>
+        private static List<TroveMod> DownloadModList(string url, string description)
+        {
+            try
+            {
+                using (var client = OpenWebClient()) return ParseModList(client.DownloadString(AddQuerystring(url)));
+            }
+            catch (Exception ex)
+            {
+                log.Warn(string.Format("Error downloading Trovesaurus {0} from {1}", description, url), ex);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Parses a mod feed, which is normally a JSON array but may also arrive as an object keyed by mod id.
+        /// </summary>
+        private static List<TroveMod> ParseModList(string json)
+        {
+            var token = JToken.Parse(json);
+            if (token.Type == JTokenType.Object) return token.Children<JProperty>().Select(p => p.Value.ToObject<TroveMod>()).ToList();
+            return token.ToObject<List<TroveMod>>() ?? new List<TroveMod>();
+        }
+
+        /// <summary>
+        /// Copies each catalog mod's older uploads, and the fields only the legacy feed returns, across from the
+        /// version history feed. Mods absent from the history keep just the newest file the catalog reported.
+        /// </summary>
+        private static void MergeVersionHistory(List<TroveMod> catalog, List<TroveMod> history)
+        {
+            var historyById = new Dictionary<string, TroveMod>(StringComparer.OrdinalIgnoreCase);
+            foreach (var mod in history)
+            {
+                if (!string.IsNullOrEmpty(mod.Id)) historyById[mod.Id] = mod;
+            }
+
+            int merged = 0;
+            foreach (var mod in catalog)
+            {
+                TroveMod historic;
+                if (string.IsNullOrEmpty(mod.Id) || !historyById.TryGetValue(mod.Id, out historic)) continue;
+
+                // Fields the catalog endpoint no longer returns
+                mod.Views = historic.Views;
+                mod.Replaces = historic.Replaces;
+                mod.TrovesaurusStatus = historic.TrovesaurusStatus;
+                if (!string.IsNullOrEmpty(historic.ImageFullPath)) mod.ImageFullPath = historic.ImageFullPath;
+
+                if (historic.Downloads == null || historic.Downloads.Count == 0) continue;
+
+                // Union by file id, keeping the catalog's entries: it is the fresher of the two feeds, so it may
+                // already carry an upload the history has not picked up yet.
+                var downloads = mod.Downloads ?? new List<TroveMod.Download>();
+                var knownFileIds = new HashSet<string>(downloads.Select(d => d.FileId), StringComparer.OrdinalIgnoreCase);
+                downloads.AddRange(historic.Downloads.Where(d => !knownFileIds.Contains(d.FileId)));
+
+                // Newest upload first, matching the order the legacy feed used
+                mod.Downloads = downloads.OrderByDescending(d => ParseFileId(d.FileId)).ToList();
+                merged++;
+            }
+            log.InfoFormat("Loaded {0} Trovesaurus mods, {1} with full version history", catalog.Count, merged);
+        }
+
+        private static long ParseFileId(string fileId)
+        {
+            long value;
+            return long.TryParse(fileId, out value) ? value : -1;
         }
 
         public static TroveMod GetMod(string id, string name = "")
@@ -174,17 +252,6 @@ namespace TroveTools.NET.Model
             return ModPackList.FirstOrDefault(p => p.PackId == packId);
         }
 
-        public static void RefreshNewsList()
-        {
-            try
-            {
-                string url = AddQuerystring(NewsUrl);
-                using (var client = OpenWebClient()) _NewsList = JsonConvert.DeserializeObject<List<TrovesaurusNewsItem>>(client.DownloadString(url));
-            }
-            catch (Exception ex) { log.Error("Error refreshing Trovesaurus news list", ex); }
-            finally { if (_NewsList == null) _NewsList = new List<TrovesaurusNewsItem>(); }
-        }
-
         public static void RefreshCalendarList()
         {
             try
@@ -207,47 +274,15 @@ namespace TroveTools.NET.Model
             finally { if (_StreamList == null) _StreamList = new List<TrovesaurusOnlineStream>(); }
         }
 
-        public static int? GetMailCount()
-        {
-            string content = null;
-            try
-            {
-                string url = AddQuerystring(MailCountUrl);
-                using (var client = OpenWebClient()) content = client.DownloadString(url);
-                return Convert.ToInt32(content);
-            }
-            catch (Exception ex) { log.ErrorFormat("Error getting Trovesaurus mail count (content {0}): {1}", content, ex.Message); }
-            return null;
-        }
-
-        public static TroveServerStatus GetServerStatus()
-        {
-            try
-            {
-                string url = AddQuerystring(ServerStatusUrl, true);
-                using (var client = OpenWebClient()) return JsonConvert.DeserializeObject<TroveServerStatus>(client.DownloadString(url));
-            }
-            catch (Exception ex) { log.Error("Error getting Server Status from Trovesaurus", ex); }
-            return null;
-        }
-
-        public static string GetServerStatusHtml()
-        {
-            try
-            {
-                string url = AddQuerystring(ServerStatusHtmlUrl);
-                using (var client = OpenWebClient()) return client.DownloadString(url);
-            }
-            catch (Exception ex) { log.Error("Error getting Server Status HTML from Trovesaurus", ex); }
-            return null;
-        }
-
         public static string DownloadMod(TroveMod mod)
         {
             if (mod?.Id == null) throw new ArgumentNullException("mod.Id");
             if (mod?.Downloads == null) throw new ArgumentNullException("mod.Downloads");
 
-            return DownloadMod(mod, mod.LatestDownload.FileId);
+            var latest = mod.LatestDownload;
+            if (latest == null) throw new InvalidOperationException(string.Format("Trovesaurus mod {0} ({1}) has no files available to download", mod.Name, mod.Id));
+
+            return DownloadMod(mod, latest.FileId);
         }
 
         public static string DownloadMod(TroveMod mod, string fileId)
@@ -255,7 +290,8 @@ namespace TroveTools.NET.Model
             if (mod?.Id == null) throw new ArgumentNullException("mod.Id");
             if (mod?.Downloads == null) throw new ArgumentNullException("mod.Downloads");
 
-            var download = mod.Downloads.First(m => m.FileId == fileId);
+            var download = mod.Downloads.FirstOrDefault(m => m.FileId == fileId);
+            if (download == null) throw new InvalidOperationException(string.Format("File {0} is no longer listed for Trovesaurus mod {1} ({2})", fileId, mod.Name, mod.Id));
             string unixDate = download.Date;
             string fileName = string.Format("{0}+{1}.{2}", TroveMod.FilterModFilename(mod.Name), unixDate, string.IsNullOrEmpty(download.Format) ? "zip" : download.Format);
             string localPath = Path.Combine(SettingsDataProvider.ModsFolder, fileName);
@@ -288,28 +324,9 @@ namespace TroveTools.NET.Model
             LaunchTrovesaurus(string.Format(ModViewUrl, id));
         }
 
-        public static void LaunchTrovesaurusNewsTag(string tag)
-        {
-            LaunchTrovesaurus(string.Format(NewsTagUrl, tag));
-        }
-
         public static void LaunchUserProfile(string userId, string userName)
         {
             LaunchTrovesaurus(string.Format(UserProfileUrl, userId, StandardizeNameForUrl(userName)));
-        }
-
-        public static string UpdateTroveGameStatus(bool online)
-        {
-            try
-            {
-                using (var client = OpenWebClient())
-                {
-                    string url = AddQuerystring(online ? TroveLaunchUrl : TroveCloseUrl);
-                    return client.DownloadString(url);
-                }
-            }
-            catch (Exception ex) { log.Error("Error updating Trovesaurus online game status", ex); }
-            return null;
         }
 
         public static void DownloadFile(string downloadUrl, string localPath)
@@ -337,13 +354,12 @@ namespace TroveTools.NET.Model
         /// <summary>
         /// Returns a URL with the name of the mod loader added as a querystring
         /// </summary>
-        private static string AddQuerystring(string url, bool includeTicks = false, bool includeKey = true)
+        private static string AddQuerystring(string url, bool includeTicks = false)
         {
             StringBuilder newUrl = new StringBuilder();
             newUrl.Append(url);
             newUrl.Append(url.Contains("?") ? "&" : "?");
             newUrl.Append(ModLoaderQuerystring);
-            if (includeKey && !string.IsNullOrEmpty(SettingsDataProvider.TrovesaurusAccountLinkKey)) newUrl.AppendFormat("&key={0}", SettingsDataProvider.TrovesaurusAccountLinkKey);
             if (includeTicks) newUrl.AppendFormat("&ticks={0}", DateTime.Now.Ticks);
             return newUrl.ToString();
         }

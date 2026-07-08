@@ -121,7 +121,7 @@ namespace TroveTools.NET.Model
         [JsonProperty("name"), AffectsProperty("ModTitle")]
         public string Name { get; set; }
 
-        [JsonProperty("author")]
+        [JsonProperty("author"), JsonConverter(typeof(JsonAuthorConverter))]
         public string Author { get; set; }
 
         [JsonProperty("type")]
@@ -145,31 +145,75 @@ namespace TroveTools.NET.Model
         [JsonProperty("totaldownloads")]
         public int TotalDownloads { get; set; }
 
-        [JsonProperty("votes")]
+        /// <summary>
+        /// Community rating, surfaced in the UI as "Likes". api/mods-all names this field "likes"; see
+        /// <see cref="LegacyVotes"/> for the legacy modsapi.php name.
+        /// </summary>
+        [JsonProperty("likes")]
         public int Votes { get; set; }
 
+        /// <summary>
+        /// Legacy alias for <see cref="Votes"/>: the modsapi.php feed calls this field "votes". Only one of the two
+        /// names is ever present in a given response, so whichever arrives wins.
+        /// </summary>
+        [JsonProperty("votes")]
+        private int LegacyVotes
+        {
+            get { return Votes; }
+            set { Votes = value; }
+        }
+
+        /// <summary>Only supplied by the legacy modsapi.php feed; api/mods-all omits it.</summary>
         [JsonProperty("views")]
         public int Views { get; set; }
 
         [JsonProperty("downloads"), AffectsProperty("CanUpdateMod"), AffectsProperty("LatestDownload"), AffectsProperty("CurrentDownload")]
         public List<Download> Downloads { get; set; }
 
+        private string _ImagePath = null;
         [JsonProperty("image")]
-        public string ImagePath { get; set; }
+        public string ImagePath
+        {
+            get { return _ImagePath; }
+            set { _ImagePath = RepairImageUrl(value); }
+        }
 
+        private string _ImageFullPath = null;
+        /// <summary>
+        /// Full size preview image. Only the legacy modsapi.php feed supplies this; api/mods-all returns just the
+        /// smaller "image", so fall back to that rather than leaving mods without a preview.
+        /// </summary>
         [JsonProperty("image_full")]
-        public string ImageFullPath { get; set; }
+        public string ImageFullPath
+        {
+            get { return string.IsNullOrEmpty(_ImageFullPath) ? ImagePath : _ImageFullPath; }
+            set { _ImageFullPath = RepairImageUrl(value); }
+        }
+
+        /// <summary>
+        /// Trovesaurus leaves the file extension off the image URLs of PNG uploads, producing addresses that end in
+        /// a bare dot and always return 404. Roughly a quarter of the catalog is affected.
+        /// </summary>
+        private static string RepairImageUrl(string url)
+        {
+            return string.IsNullOrEmpty(url) || !url.EndsWith(".", StringComparison.Ordinal) ? url : url + "png";
+        }
         #endregion
 
         #region TroveTools.NET Properties
         private string _FilePath = null;
-        [AffectsProperty("TmodFormat"), AffectsProperty("ModTitle")]
+        [AffectsProperty("TmodFormat"), AffectsProperty("ModTitle"), AffectsProperty("DisplayImagePath"), AffectsProperty("DisplayImageFullPath")]
         public string FilePath
         {
             get { return _FilePath; }
             set
             {
                 _FilePath = value;
+
+                // A different file carries a different packed preview and different tmod properties
+                _PreviewImageResolved = false;
+                _PreviewImagePath = null;
+                _TmodProperties = null;
                 if (TmodFormat)
                 {
                     string newFile = Path.Combine(Path.GetDirectoryName(_FilePath), string.Format("{0}.tmod", SettingsDataProvider.GetSafeFilename(ModTitle)));
@@ -265,7 +309,9 @@ namespace TroveTools.NET.Model
             get
             {
                 DateTime? updated = null;
-                long seconds = UnixTimeSeconds != 0 ? UnixTimeSeconds : Convert.ToInt64(LatestDownload.Date);
+                // A mod with no uploaded files has no latest download to date it by
+                string latestDate = LatestDownload?.Date;
+                long seconds = UnixTimeSeconds != 0 ? UnixTimeSeconds : (string.IsNullOrEmpty(latestDate) ? 0 : Convert.ToInt64(latestDate));
                 if (seconds != 0) updated = UnixTimeSecondsToDateTimeConverter.GetLocalDateTime(seconds);
                 return updated;
             }
@@ -290,9 +336,20 @@ namespace TroveTools.NET.Model
             {
                 try
                 {
-                    string fileId = Downloads?.Max(m => Convert.ToInt32(m.FileId)).ToString();
-                    Download latest = Downloads?.FirstOrDefault(m => m.FileId == fileId);
-                    return latest;
+                    // Some mods on Trovesaurus have no uploaded files at all, and a file id is not guaranteed to
+                    // parse, so pick the highest parseable id rather than assuming every entry is numeric.
+                    if (Downloads == null || Downloads.Count == 0) return null;
+
+                    Download latest = null;
+                    long latestFileId = -1;
+                    foreach (var download in Downloads)
+                    {
+                        long fileId;
+                        if (!long.TryParse(download.FileId, out fileId) || fileId <= latestFileId) continue;
+                        latestFileId = fileId;
+                        latest = download;
+                    }
+                    return latest ?? Downloads[0];
                 }
                 catch (Exception ex)
                 {
@@ -318,6 +375,47 @@ namespace TroveTools.NET.Model
                     return null;
                 }
             }
+        }
+
+        private string _PreviewImagePath = null;
+        private bool _PreviewImageResolved = false;
+        /// <summary>
+        /// The mod's own preview image, taken from inside the installed .tmod file and cached locally. Null when the
+        /// mod is not a tmod, declares no previewPath, or cannot be read.
+        /// </summary>
+        [JsonIgnore]
+        public string PreviewImagePath
+        {
+            get
+            {
+                if (!_PreviewImageResolved)
+                {
+                    _PreviewImageResolved = true;
+                    try
+                    {
+                        if (TmodFormat && File.Exists(FilePath)) _PreviewImagePath = TModFormat.ExtractPreviewImage(FilePath, SettingsDataProvider.PreviewsFolder);
+                    }
+                    catch (Exception ex) { log.Warn(string.Format("Error extracting preview image from {0}", FilePath), ex); }
+                }
+                return _PreviewImagePath;
+            }
+        }
+
+        /// <summary>
+        /// Image to show for this mod: the preview packed inside the installed mod when there is one, otherwise the
+        /// preview published on Trovesaurus.
+        /// </summary>
+        [JsonIgnore]
+        public string DisplayImagePath
+        {
+            get { return PreviewImagePath ?? ImagePath; }
+        }
+
+        /// <summary>Full size counterpart of <see cref="DisplayImagePath"/>, used for the hover preview.</summary>
+        [JsonIgnore]
+        public string DisplayImageFullPath
+        {
+            get { return PreviewImagePath ?? ImageFullPath; }
         }
 
         [JsonIgnore]

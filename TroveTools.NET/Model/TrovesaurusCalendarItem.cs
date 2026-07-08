@@ -25,8 +25,20 @@ namespace TroveTools.NET.Model
         [JsonProperty("enddate")]
         public string EndDate { get; set; }
 
+        private string _ImagePath = null;
+        /// <summary>
+        /// Event artwork. The calendar feed now returns "image" empty for every event and supplies the artwork as
+        /// "icon" instead, so fall back to that rather than showing nothing.
+        /// </summary>
         [JsonProperty("image")]
-        public string ImagePath { get; set; }
+        public string ImagePath
+        {
+            get { return string.IsNullOrEmpty(_ImagePath) ? IconPath : _ImagePath; }
+            set { _ImagePath = value; }
+        }
+
+        [JsonProperty("icon")]
+        public string IconPath { get; set; }
 
         [JsonIgnore]
         public DateTime StartDateTime
